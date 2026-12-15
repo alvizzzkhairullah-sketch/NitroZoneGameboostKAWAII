@@ -15,8 +15,7 @@ final class Sh {
     private static BufferedWriter in;
     private static BufferedReader out;
 
-    static volatile String lastErr = "";
-    private static final String[] SU = {"su", "/system/bin/su", "/system/xbin/su", "/sbin/su"};
+    private static final String[] SU = {"su"};
 
     static void bg(Runnable r) { EX.execute(r); }
 
