@@ -1,0 +1,61 @@
+#!/system/bin/sh
+# Nitro Zone daemon: playtime, auto boost, overlay watchdog, enforcement.
+# A boost session ends only when the game process is gone (not when focus changes).
+. "${NZ_MODDIR:-/data/adb/modules/nitrozone}/bin/lib.sh"
+
+echo $$ > "$RUN/nzd.pid"
+oc=0
+if proc_tools_ok; then PT=1; else PT=0; fi
+
+while :; do
+  pkg=$(fg_pkg)
+
+  if [ -n "$pkg" ] && grep -qx "$pkg" "$GAMES" 2>/dev/null; then
+    c=$(cat "$PLAY/$pkg" 2>/dev/null)
+    echo $(( ${c:-0} + 3 )) > "$PLAY/$pkg"
+    oc=$((oc+1))
+    if [ $((oc % 4)) = 1 ] && [ "$(cfg_get overlay)" != 0 ]; then
+      dumpsys activity services "$APP" 2>/dev/null | grep -q OverlayService || am start-foreground-service -n "$APP/.OverlayService" >/dev/null 2>&1
+    fi
+    if [ "$(cfg_get auto)" = 1 ]; then
+      if [ ! -f "$RUN/mode" ]; then
+        [ "$(cat "$RUN/suppress" 2>/dev/null)" != "$pkg" ] && nz_game_on "$pkg" auto 0 >/dev/null
+      else
+        cur=$(cat "$RUN/game" 2>/dev/null)
+        if [ "$cur" != "$pkg" ] && [ "$(cat "$RUN/by" 2>/dev/null)" = auto ]; then
+          nz_game_on "$pkg" auto 0 >/dev/null
+        fi
+      fi
+    fi
+  fi
+
+  # manual-off suppression lasts until that game process ends
+  if [ -f "$RUN/suppress" ]; then
+    sg=$(cat "$RUN/suppress" 2>/dev/null)
+    if [ -z "$sg" ] || { [ "$PT" = 1 ] && ! proc_alive "$sg"; }; then rm -f "$RUN/suppress"; fi
+  fi
+
+  # end the session when the game process is gone
+  if [ -f "$RUN/mode" ]; then
+    by=$(cat "$RUN/by" 2>/dev/null)
+    if [ "$by" = auto ] || [ "$by" = launch ]; then
+      gr=$(cat "$RUN/grace" 2>/dev/null)
+      if [ "$(date +%s)" -gt "${gr:-0}" ]; then
+        g=$(cat "$RUN/game" 2>/dev/null)
+        if [ "$PT" = 1 ]; then
+          if [ -z "$g" ] || ! proc_alive "$g"; then nz_off auto >/dev/null; fi
+        else
+          # fallback when pidof/ps are unusable: old behaviour (focus based)
+          if [ -n "$pkg" ] && ! grep -qx "$pkg" "$GAMES" 2>/dev/null; then nz_off auto >/dev/null; fi
+        fi
+      fi
+    fi
+  fi
+
+  enforce
+  sleep 1
+  enforce
+  sleep 1
+  enforce
+  sleep 1
+done

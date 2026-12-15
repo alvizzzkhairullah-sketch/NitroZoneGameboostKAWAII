@@ -1,0 +1,42 @@
+#!/system/bin/sh
+# Nitro Zone CLI
+. "${NZ_MODDIR:-/data/adb/modules/nitrozone}/bin/lib.sh"
+
+case "$1" in
+  on)       nz_on "${2:-$(cfg_get mode)}" manual ;;
+  mode)     nz_mode "$2" ;;
+  off)      nz_off manual ;;
+  launch)   nz_launch "$2" ;;
+  stats)    stats "$2" "$3" ;;
+  status)   stats status ;;
+  fpsdebug) fps_debug "$2" ;;
+  cpudebug) cpu_debug ;;
+  anglecheck) angle_check ;;
+  angledebug) angle_debug ;;
+  device) device_info ;;
+  clean)    clean ;;
+  dnd)      if [ "$2" = on ]; then dnd_on; else dnd_off; fi; echo "{\"dnd\":$(dnd_state)}" ;;
+  cfg)      cfg_set "$2" "$3"; echo '{"ok":1}' ;;
+  gcfg)
+    case "$2" in
+      get) gcfg_print "$3" ;;
+      set) gset "$3" "$4" "$5"; echo '{"ok":1}' ;;
+    esac ;;
+  govs)     cat /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors 2>/dev/null || cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null ;;
+  playtime) for f in "$PLAY"/*; do [ -f "$f" ] && echo "$(basename "$f") $(cat "$f")"; done ;;
+  games)    cat "$GAMES" ;;
+  game)
+    case "$2" in
+      add) grep -qx "$3" "$GAMES" || echo "$3" >> "$GAMES" ;;
+      rm)  grep -vx "$3" "$GAMES" > "$GAMES.t"; mv "$GAMES.t" "$GAMES" ;;
+    esac ;;
+  wl)
+    case "$2" in
+      add)  grep -qx "$3" "$WL" || echo "$3" >> "$WL" ;;
+      rm)   grep -vx "$3" "$WL" > "$WL.t"; mv "$WL.t" "$WL" ;;
+      list) cat "$WL" ;;
+    esac ;;
+  apps)     pm list packages -3 2>/dev/null | cut -d: -f2 | sort ;;
+  hud)      am start -n "$APP/.MainActivity" >/dev/null 2>&1; echo '{"ok":1}' ;;
+  *)        echo "usage: nz on|mode|off|launch PKG|stats|clean|dnd|cfg|gcfg get|set PKG k v|govs|device|playtime|games|game add|rm|wl|apps" ;;
+esac

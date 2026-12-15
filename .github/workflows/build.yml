@@ -1,0 +1,28 @@
+name: Android and KernelSU build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build debug APK
+        run: gradle assembleDebug
+      - name: Assemble KernelSU module with APK
+        run: |
+          mkdir -p module/apk
+          cp app/build/outputs/apk/debug/app-debug.apk module/apk/NitroZone.apk
+          cd module
+          zip -r ../NitroZone-KernelSU.zip . -x 'META-INF/*'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NitroZone-build
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            NitroZone-KernelSU.zip
